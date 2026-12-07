@@ -1,12 +1,24 @@
 import Post from "../models/Post.js";
 import User from "../models/User.js";
+import { discardImage, saveImage } from "../middleware/images.js";
 
-/* CREATE */
-export const createPost = async (req, res) => {
+const newestFirst = { createdAt: -1, _id: -1 };
+
+export const createPost = async (req, res, next) => {
+  const { id: userId } = req.user;
+  const description = typeof req.body.description === "string" ? req.body.description.trim() : "";
+  if ((!description && !req.file) || description.length > 1000) {
+    return res.status(400).json({ message: "Add a photo or a message of up to 1,000 characters." });
+  }
+
+  let picturePath;
+  let post;
   try {
-    const { userId, description, picturePath } = req.body;
     const user = await User.findById(userId);
-    const newPost = new Post({
+    if (!user) return res.status(401).json({ message: "This account is unavailable." });
+
+    picturePath = await saveImage(req);
+    post = await Post.create({
       userId,
       firstName: user.firstName,
       lastName: user.lastName,
@@ -14,60 +26,58 @@ export const createPost = async (req, res) => {
       description,
       userPicturePath: user.picturePath,
       picturePath,
-      likes: {},
-      comments: [],
     });
-    await newPost.save();
+  } catch (error) {
+    await discardImage(req, picturePath);
+    return next(error);
+  }
 
-    const post = await Post.find();
-    res.status(201).json(post);
-  } catch (err) {
-    res.status(409).json({ message: err.message });
+  try {
+    if (req.query.response === "post") return res.status(201).json(post);
+    res.status(201).json(await Post.find().sort(newestFirst));
+  } catch (error) {
+    next(error);
   }
 };
 
-/* READ */
-export const getFeedPosts = async (req, res) => {
+export const getFeedPosts = async (req, res, next) => {
   try {
-    const post = await Post.find();
-    res.status(200).json(post);
-  } catch (err) {
-    res.status(404).json({ message: err.message });
+    res.json(await Post.find().sort(newestFirst));
+  } catch (error) {
+    next(error);
   }
 };
 
-export const getUserPosts = async (req, res) => {
+export const getUserPosts = async (req, res, next) => {
   try {
-    const { userId } = req.params;
-    const post = await Post.find({ userId });
-    res.status(200).json(post);
-  } catch (err) {
-    res.status(404).json({ message: err.message });
+    res.json(await Post.find({ userId: req.params.userId }).sort(newestFirst));
+  } catch (error) {
+    next(error);
   }
 };
 
-/* UPDATE */
-export const likePost = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { userId } = req.body;
-    const post = await Post.findById(id);
-    const isLiked = post.likes.get(userId);
+export const likePost = async (req, res, next) => {
+  const { id } = req.params;
+  const { liked } = req.body;
+  const userId = req.user.id;
+  if (liked !== undefined && typeof liked !== "boolean") {
+    return res.status(400).json({ message: "Like status must be true or false." });
+  }
 
-    if (isLiked) {
-      post.likes.delete(userId);
-    } else {
-      post.likes.set(userId, true);
+  try {
+    let active = liked;
+    if (active === undefined) {
+      const post = await Post.findById(id).select("likes");
+      if (!post) return res.status(404).json({ message: "Post not found." });
+      active = !post.likes?.get(userId);
     }
 
-    const updatedPost = await Post.findByIdAndUpdate(
-      id,
-      { likes: post.likes },
-      { new: true }
-    );
-
-    res.status(200).json(updatedPost);
-  } catch (err) {
-    res.status(404).json({ message: err.message });
+    const key = `likes.${userId}`;
+    const update = active ? { $set: { [key]: true } } : { $unset: { [key]: "" } };
+    const post = await Post.findByIdAndUpdate(id, update, { new: true });
+    if (!post) return res.status(404).json({ message: "Post not found." });
+    res.json(post);
+  } catch (error) {
+    next(error);
   }
 };

@@ -1,0 +1,8 @@
+node_modules/
+build/
+coverage/
+.env*
+!.env.example
+/server/public/assets/uploads/
+.playwright-cli/
+.DS_Store

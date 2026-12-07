@@ -1,112 +1,90 @@
-import {
-  ChatBubbleOutlineOutlined,
-  FavoriteBorderOutlined,
-  FavoriteOutlined,
-  ShareOutlined,
-} from "@mui/icons-material";
-import { Box, Divider, IconButton, Typography, useTheme } from "@mui/material";
-import FlexBetween from "components/FlexBetween";
-import Friend from "components/Friend";
-import WidgetWrapper from "components/WidgetWrapper";
+import { ChatBubbleOutlineOutlined, FavoriteBorderOutlined, FavoriteOutlined } from "@mui/icons-material";
+import { Alert, Box, Divider, IconButton, Typography, useTheme } from "@mui/material";
 import { useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { setPost } from "state";
+import { useSelector } from "react-redux";
+import Friend from "components/Friend";
+import FlexBetween from "components/FlexBetween";
+import WidgetWrapper from "components/WidgetWrapper";
+import { assetUrl, request } from "api";
 
-const PostWidget = ({
-  postId,
-  postUserId,
-  name,
-  description,
-  location,
-  picturePath,
-  userPicturePath,
-  likes,
-  comments,
-}) => {
-  const [isComments, setIsComments] = useState(false);
-  const dispatch = useDispatch();
-  const token = useSelector((state) => state.token);
-  const loggedInUserId = useSelector((state) => state.user._id);
-  const isLiked = Boolean(likes[loggedInUserId]);
-  const likeCount = Object.keys(likes).length;
-
+export default function PostWidget({ post, onUpdated }) {
+  const {
+    _id, userId, firstName, lastName, location, userPicturePath,
+    description, picturePath, likes = {}, comments = [],
+  } = post;
   const { palette } = useTheme();
-  const main = palette.neutral.main;
-  const primary = palette.primary.main;
+  const token = useSelector((state) => state.token);
+  const viewerId = useSelector((state) => state.user._id);
+  const isLiked = Boolean(likes?.[viewerId]);
+  const [showComments, setShowComments] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
 
   const patchLike = async () => {
-    const response = await fetch(`http://localhost:3001/posts/${postId}/like`, {
-      method: "PATCH",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ userId: loggedInUserId }),
-    });
-    const updatedPost = await response.json();
-    dispatch(setPost({ post: updatedPost }));
+    setPending(true);
+    setError("");
+    try {
+      const updated = await request(`/posts/${_id}/like`, {
+        method: "PATCH",
+        token,
+        json: { liked: !isLiked },
+      });
+      onUpdated(updated);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
-    <WidgetWrapper m="2rem 0">
+    <WidgetWrapper component="article">
       <Friend
-        friendId={postUserId}
-        name={name}
+        friendId={userId}
+        name={`${firstName} ${lastName}`}
         subtitle={location}
         userPicturePath={userPicturePath}
       />
-      <Typography color={main} sx={{ mt: "1rem" }}>
-        {description}
-      </Typography>
+      {description && (
+        <Typography color={palette.neutral.dark} sx={{ mt: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
+          {description}
+        </Typography>
+      )}
       {picturePath && (
-        <img
-          width="100%"
-          height="auto"
-          alt="post"
-          style={{ borderRadius: "0.75rem", marginTop: "0.75rem" }}
-          src={`http://localhost:3001/assets/${picturePath}`}
+        <Box
+          component="img"
+          alt={`Photo shared by ${firstName} ${lastName}`}
+          src={assetUrl(picturePath)}
+          sx={{ display: "block", width: "100%", maxHeight: 420, objectFit: "cover", borderRadius: 2, mt: 1.5 }}
         />
       )}
-      <FlexBetween mt="0.25rem">
-        <FlexBetween gap="1rem">
-          <FlexBetween gap="0.3rem">
-            <IconButton onClick={patchLike}>
-              {isLiked ? (
-                <FavoriteOutlined sx={{ color: primary }} />
-              ) : (
-                <FavoriteBorderOutlined />
-              )}
-            </IconButton>
-            <Typography>{likeCount}</Typography>
-          </FlexBetween>
-
-          <FlexBetween gap="0.3rem">
-            <IconButton onClick={() => setIsComments(!isComments)}>
+      <Box display="flex" gap={1.5} mt={0.75}>
+        <FlexBetween>
+          <IconButton onClick={patchLike} disabled={pending} aria-label={isLiked ? "Unlike post" : "Like post"}>
+            {isLiked ? <FavoriteOutlined color="primary" /> : <FavoriteBorderOutlined />}
+          </IconButton>
+          <Typography>{Object.values(likes || {}).filter(Boolean).length}</Typography>
+        </FlexBetween>
+        {comments.length > 0 && (
+          <FlexBetween>
+            <IconButton
+              onClick={() => setShowComments(!showComments)}
+              aria-label={showComments ? "Hide comments" : "Show comments"}
+              aria-expanded={showComments}
+            >
               <ChatBubbleOutlineOutlined />
             </IconButton>
             <Typography>{comments.length}</Typography>
           </FlexBetween>
-        </FlexBetween>
-
-        <IconButton>
-          <ShareOutlined />
-        </IconButton>
-      </FlexBetween>
-      {isComments && (
-        <Box mt="0.5rem">
-          {comments.map((comment, i) => (
-            <Box key={`${name}-${i}`}>
-              <Divider />
-              <Typography sx={{ color: main, m: "0.5rem 0", pl: "1rem" }}>
-                {comment}
-              </Typography>
-            </Box>
-          ))}
+        )}
+      </Box>
+      {error && <Alert severity="error">{error}</Alert>}
+      {showComments && comments.map((comment, index) => (
+        <Box key={index}>
           <Divider />
+          <Typography py={1}>{comment}</Typography>
         </Box>
-      )}
+      ))}
     </WidgetWrapper>
   );
-};
-
-export default PostWidget;
+}

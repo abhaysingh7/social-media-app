@@ -1,21 +1,16 @@
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 
-export const verifyToken = async (req, res, next) => {
+export function verifyToken(req, res, next) {
+  const token = req.header("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return res.status(401).json({ message: "Sign in to continue." });
+
   try {
-    let token = req.header("Authorization");
-
-    if (!token) {
-      return res.status(403).send("Access Denied");
-    }
-
-    if (token.startsWith("Bearer ")) {
-      token = token.slice(7, token.length).trimLeft();
-    }
-
-    const verified = jwt.verify(token, process.env.JWT_SECRET);
+    const verified = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+    if (!mongoose.isObjectIdOrHexString(verified.id)) throw new Error("Invalid session");
     req.user = verified;
-    next();
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  } catch {
+    return res.status(401).json({ message: "Your session is invalid or has expired. Sign in again." });
   }
-};
+  next();
+}

@@ -8,6 +8,7 @@ import { Provider } from "react-redux";
 import {
   persistStore,
   persistReducer,
+  createMigrate,
   FLUSH,
   REHYDRATE,
   PAUSE,
@@ -18,7 +19,18 @@ import {
 import storage from "redux-persist/lib/storage";
 import { PersistGate } from "redux-persist/integration/react";
 
-const persistConfig = { key: "root", storage, version: 1 };
+const persistConfig = {
+  key: "root",
+  storage,
+  version: 2,
+  migrate: createMigrate({
+    2: (state) => {
+      const user = state.user ? { ...state.user } : null;
+      if (user) delete user.password;
+      return { mode: state.mode || "light", token: user ? state.token : null, user };
+    },
+  }),
+};
 const persistedReducer = persistReducer(persistConfig, authReducer);
 const store = configureStore({
   reducer: persistedReducer,

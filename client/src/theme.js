@@ -57,8 +57,8 @@ export const themeSettings = (mode) => {
         : {
             // palette values for light mode
             primary: {
-              dark: colorTokens.primary[700],
-              main: colorTokens.primary[500],
+              dark: colorTokens.primary[800],
+              main: colorTokens.primary[700],
               light: colorTokens.primary[50],
             },
             neutral: {

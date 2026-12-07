@@ -1,45 +1,24 @@
 import mongoose from "mongoose";
 
-const UserSchema = new mongoose.Schema(
+const userSchema = new mongoose.Schema(
   {
-    firstName: {
-      type: String,
-      required: true,
-      min: 2,
-      max: 50,
-    },
-    lastName: {
-      type: String,
-      required: true,
-      min: 2,
-      max: 50,
-    },
-    email: {
-      type: String,
-      required: true,
-      max: 50,
-      unique: true,
-    },
-    password: {
-      type: String,
-      required: true,
-      min: 5,
-    },
-    picturePath: {
-      type: String,
-      default: "",
-    },
-    friends: {
-      type: Array,
-      default: [],
-    },
-    location: String,
-    occupation: String,
+    firstName: { type: String, required: true, trim: true, minlength: 2, maxlength: 50 },
+    lastName: { type: String, required: true, trim: true, minlength: 2, maxlength: 50 },
+    email: { type: String, required: true, trim: true, maxlength: 100, unique: true },
+    password: { type: String, required: true, select: false },
+    picturePath: { type: String, default: "" },
+    friends: { type: [String], default: [] },
+    location: { type: String, trim: true, maxlength: 100 },
+    occupation: { type: String, trim: true, maxlength: 100 },
     viewedProfile: Number,
     impressions: Number,
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: {
+      transform: (_document, user) => { delete user.password; },
+    },
+  }
 );
 
-const User = mongoose.model("User", UserSchema);
-export default User;
+export default mongoose.model("User", userSchema);

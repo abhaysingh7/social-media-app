@@ -1,63 +1,59 @@
+import Friendship, { friendIdsFor } from "../models/Friendship.js";
 import User from "../models/User.js";
 
-/* READ */
-export const getUser = async (req, res) => {
+const profileFields = "firstName lastName occupation location picturePath";
+
+async function listedFriends(user) {
+  const ids = await friendIdsFor(user);
+  return User.find({ _id: { $in: ids } }).select(profileFields).sort({ firstName: 1, lastName: 1 });
+}
+
+export const getUser = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const user = await User.findById(id);
-    res.status(200).json(user);
-  } catch (err) {
-    res.status(404).json({ message: err.message });
+    const user = await User.findById(req.params.id).select(`${profileFields} friends`);
+    if (!user) return res.status(404).json({ message: "Profile not found." });
+    res.json({ ...user.toJSON(), friends: await friendIdsFor(user) });
+  } catch (error) {
+    next(error);
   }
 };
 
-export const getUserFriends = async (req, res) => {
+export const getUserFriends = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const user = await User.findById(id);
-
-    const friends = await Promise.all(
-      user.friends.map((id) => User.findById(id))
-    );
-    const formattedFriends = friends.map(
-      ({ _id, firstName, lastName, occupation, location, picturePath }) => {
-        return { _id, firstName, lastName, occupation, location, picturePath };
-      }
-    );
-    res.status(200).json(formattedFriends);
-  } catch (err) {
-    res.status(404).json({ message: err.message });
+    const user = await User.findById(req.params.id).select("friends");
+    if (!user) return res.status(404).json({ message: "Profile not found." });
+    res.json(await listedFriends(user));
+  } catch (error) {
+    next(error);
   }
 };
 
-/* UPDATE */
-export const addRemoveFriend = async (req, res) => {
+export const addRemoveFriend = async (req, res, next) => {
+  const { id, friendId } = req.params;
+  const { connected } = req.body;
+
+  if (id !== req.user.id) return res.status(403).json({ message: "You can edit only your own friendships." });
+  if (id === friendId.toLowerCase()) return res.status(400).json({ message: "Choose another account." });
+  if (connected !== undefined && typeof connected !== "boolean") {
+    return res.status(400).json({ message: "Friend status must be true or false." });
+  }
+
   try {
-    const { id, friendId } = req.params;
-    const user = await User.findById(id);
-    const friend = await User.findById(friendId);
+    const [user, friend] = await Promise.all([
+      User.findById(id).select("friends"),
+      User.findById(friendId).select("_id"),
+    ]);
+    if (!user || !friend) return res.status(404).json({ message: "Profile not found." });
 
-    if (user.friends.includes(friendId)) {
-      user.friends = user.friends.filter((id) => id !== friendId);
-      friend.friends = friend.friends.filter((id) => id !== id);
-    } else {
-      user.friends.push(friendId);
-      friend.friends.push(id);
-    }
-    await user.save();
-    await friend.save();
-
-    const friends = await Promise.all(
-      user.friends.map((id) => User.findById(id))
+    const members = [user.id, friend.id].sort();
+    const active = connected ?? !(await friendIdsFor(user)).includes(friend.id);
+    await Friendship.updateOne(
+      { _id: members.join(":") },
+      { $set: { active }, $setOnInsert: { members } },
+      { upsert: true }
     );
-    const formattedFriends = friends.map(
-      ({ _id, firstName, lastName, occupation, location, picturePath }) => {
-        return { _id, firstName, lastName, occupation, location, picturePath };
-      }
-    );
-
-    res.status(200).json(formattedFriends);
-  } catch (err) {
-    res.status(404).json({ message: err.message });
+    res.json(await listedFriends(user));
+  } catch (error) {
+    next(error);
   }
 };

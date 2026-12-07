@@ -1,57 +1,57 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { friendIdsFor } from "../models/Friendship.js";
+import { discardImage, saveImage } from "../middleware/images.js";
 
-/* REGISTER USER */
-export const register = async (req, res) => {
-  try {
-    const {
-      firstName,
-      lastName,
-      email,
-      password,
-      picturePath,
-      friends,
-      location,
-      occupation,
-    } = req.body;
-
-    const salt = await bcrypt.genSalt();
-    const passwordHash = await bcrypt.hash(password, salt);
-
-    const newUser = new User({
-      firstName,
-      lastName,
-      email,
-      password: passwordHash,
-      picturePath,
-      friends,
-      location,
-      occupation,
-      viewedProfile: Math.floor(Math.random() * 10000),
-      impressions: Math.floor(Math.random() * 10000),
-    });
-    const savedUser = await newUser.save();
-    res.status(201).json(savedUser);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+export const register = async (req, res, next) => {
+  const { firstName, lastName, email, password, location, occupation } = req.body;
+  if (typeof email !== "string" || !/^\S+@\S+\.\S+$/.test(email.trim())) {
+    return res.status(400).json({ message: "Enter a valid email address." });
   }
+  if (typeof password !== "string" || password.length < 8 || Buffer.byteLength(password) > 72) {
+    return res.status(400).json({ message: "Choose a password of at least 8 characters and at most 72 bytes." });
+  }
+
+  let picturePath;
+  let user;
+  try {
+    user = new User({
+      firstName,
+      lastName,
+      email: email.trim().toLowerCase(),
+      password: await bcrypt.hash(password, 10),
+      location,
+      occupation,
+    });
+    await user.validate();
+    picturePath = await saveImage(req);
+    user.picturePath = picturePath;
+    await user.save();
+  } catch (error) {
+    await discardImage(req, picturePath);
+    return next(error);
+  }
+  return res.status(201).json(user);
 };
 
-/* LOGGING IN */
-export const login = async (req, res) => {
+export const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email: email });
-    if (!user) return res.status(400).json({ msg: "User does not exist. " });
+    if (typeof email !== "string" || typeof password !== "string") {
+      return res.status(400).json({ message: "Enter your email and password." });
+    }
 
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) return res.status(400).json({ msg: "Invalid credentials. " });
+    const address = email.trim();
+    const user = await User.findOne({ email: { $in: [address, address.toLowerCase()] } })
+      .select("+password");
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({ message: "Invalid email or password." });
+    }
 
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET);
-    delete user.password;
-    res.status(200).json({ token, user });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+    res.json({ token, user: { ...user.toJSON(), friends: await friendIdsFor(user) } });
+  } catch (error) {
+    next(error);
   }
 };

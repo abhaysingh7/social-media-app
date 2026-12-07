@@ -1,73 +1,29 @@
-import { useEffect } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { setPosts } from "state";
+import { Alert, Box, Typography } from "@mui/material";
+import { useState } from "react";
+import { useSelector } from "react-redux";
+import WidgetWrapper from "components/WidgetWrapper";
+import useResource from "useResource";
+import MyPostWidget from "./MyPostWidget";
 import PostWidget from "./PostWidget";
 
-const PostsWidget = ({ userId, isProfile = false }) => {
-  const dispatch = useDispatch();
-  const posts = useSelector((state) => state.posts);
+export default function PostsWidget({ userId, isProfile = false, composer }) {
   const token = useSelector((state) => state.token);
+  const [revision, setRevision] = useState(0);
+  const { data: posts, setData, error, loading } = useResource(
+    isProfile ? `/posts/${userId}/posts` : "/posts", token, revision
+  );
 
-  const getPosts = async () => {
-    const response = await fetch("http://localhost:3001/posts", {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await response.json();
-    dispatch(setPosts({ posts: data }));
+  const updatePost = (post) => {
+    setData((list) => list?.map((item) => (item._id === post._id ? post : item)));
   };
-
-  const getUserPosts = async () => {
-    const response = await fetch(
-      `http://localhost:3001/posts/${userId}/posts`,
-      {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-    const data = await response.json();
-    dispatch(setPosts({ posts: data }));
-  };
-
-  useEffect(() => {
-    if (isProfile) {
-      getUserPosts();
-    } else {
-      getPosts();
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <>
-      {posts.map(
-        ({
-          _id,
-          userId,
-          firstName,
-          lastName,
-          description,
-          location,
-          picturePath,
-          userPicturePath,
-          likes,
-          comments,
-        }) => (
-          <PostWidget
-            key={_id}
-            postId={_id}
-            postUserId={userId}
-            name={`${firstName} ${lastName}`}
-            description={description}
-            location={location}
-            picturePath={picturePath}
-            userPicturePath={userPicturePath}
-            likes={likes}
-            comments={comments}
-          />
-        )
-      )}
-    </>
+    <Box component="section" aria-label={isProfile ? "Profile posts" : "Feed"} display="grid" gap={2.5}>
+      {composer && <MyPostWidget user={composer} onPosted={() => setRevision((value) => value + 1)} />}
+      {loading && <WidgetWrapper><Typography role="status">Loading posts…</Typography></WidgetWrapper>}
+      {error && <Alert severity="error">{error}</Alert>}
+      {posts?.length === 0 && <WidgetWrapper><Typography>No posts yet.</Typography></WidgetWrapper>}
+      {posts?.map((post) => <PostWidget key={post._id} post={post} onUpdated={updatePost} />)}
+    </Box>
   );
-};
-
-export default PostsWidget;
+}

@@ -1,81 +1,70 @@
 import { PersonAddOutlined, PersonRemoveOutlined } from "@mui/icons-material";
-import { Box, IconButton, Typography, useTheme } from "@mui/material";
+import { Alert, Box, IconButton, Typography, useTheme } from "@mui/material";
+import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
-import { setFriends } from "state";
+import { Link } from "react-router-dom";
+import { request } from "api";
+import { setFriend } from "state";
 import FlexBetween from "./FlexBetween";
 import UserImage from "./UserImage";
 
-const Friend = ({ friendId, name, subtitle, userPicturePath }) => {
+export default function Friend({ friendId, name, subtitle, userPicturePath }) {
   const dispatch = useDispatch();
-  const navigate = useNavigate();
-  const { _id } = useSelector((state) => state.user);
+  const { _id, friends = [] } = useSelector((state) => state.user);
   const token = useSelector((state) => state.token);
-  const friends = useSelector((state) => state.user.friends);
-
   const { palette } = useTheme();
-  const primaryLight = palette.primary.light;
-  const primaryDark = palette.primary.dark;
-  const main = palette.neutral.main;
-  const medium = palette.neutral.medium;
-
-  const isFriend = friends.find((friend) => friend._id === friendId);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const isFriend = friends.some((friend) => (friend?._id || friend) === friendId);
+  const action = isFriend ? "Remove friend" : "Add friend";
 
   const patchFriend = async () => {
-    const response = await fetch(
-      `http://localhost:3001/users/${_id}/${friendId}`,
-      {
+    setPending(true);
+    setError("");
+    try {
+      const updated = await request(`/users/${_id}/${friendId}`, {
         method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      }
-    );
-    const data = await response.json();
-    dispatch(setFriends({ friends: data }));
+        token,
+        json: { connected: !isFriend },
+      });
+      dispatch(setFriend({ id: friendId, connected: updated.some((friend) => friend._id === friendId) }));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
-    <FlexBetween>
-      <FlexBetween gap="1rem">
-        <UserImage image={userPicturePath} size="55px" />
-        <Box
-          onClick={() => {
-            navigate(`/profile/${friendId}`);
-            navigate(0);
-          }}
-        >
-          <Typography
-            color={main}
-            variant="h5"
-            fontWeight="500"
-            sx={{
-              "&:hover": {
-                color: palette.primary.light,
-                cursor: "pointer",
-              },
-            }}
+    <Box>
+      <FlexBetween gap="0.5rem">
+        <FlexBetween gap="0.85rem">
+          <UserImage image={userPicturePath} name={name} size="48px" />
+          <Box>
+            <Typography
+              component={Link}
+              to={`/profile/${friendId}`}
+              color={palette.neutral.dark}
+              fontWeight={650}
+              sx={{ textDecoration: "none", "&:hover": { textDecoration: "underline" } }}
+            >
+              {name}
+            </Typography>
+            {subtitle && <Typography color={palette.neutral.main} variant="body2">{subtitle}</Typography>}
+          </Box>
+        </FlexBetween>
+        {friendId !== _id && (
+          <IconButton
+            onClick={patchFriend}
+            disabled={pending}
+            aria-label={`${action}: ${name}`}
+            sx={{ bgcolor: palette.primary.light, color: palette.primary.dark }}
           >
-            {name}
-          </Typography>
-          <Typography color={medium} fontSize="0.75rem">
-            {subtitle}
-          </Typography>
-        </Box>
-      </FlexBetween>
-      <IconButton
-        onClick={() => patchFriend()}
-        sx={{ backgroundColor: primaryLight, p: "0.6rem" }}
-      >
-        {isFriend ? (
-          <PersonRemoveOutlined sx={{ color: primaryDark }} />
-        ) : (
-          <PersonAddOutlined sx={{ color: primaryDark }} />
+            {isFriend ? <PersonRemoveOutlined /> : <PersonAddOutlined />}
+          </IconButton>
         )}
-      </IconButton>
-    </FlexBetween>
+      </FlexBetween>
+      {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
+    </Box>
   );
-};
-
-export default Friend;
+}

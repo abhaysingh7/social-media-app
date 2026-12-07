@@ -1,44 +1,27 @@
-import { Box, Typography, useTheme } from "@mui/material";
+import { Alert, Box, Typography, useTheme } from "@mui/material";
+import { useSelector } from "react-redux";
 import Friend from "components/Friend";
 import WidgetWrapper from "components/WidgetWrapper";
-import { useEffect } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { setFriends } from "state";
+import useResource from "useResource";
 
-const FriendListWidget = ({ userId }) => {
-  const dispatch = useDispatch();
+export default function FriendListWidget({ userId }) {
   const { palette } = useTheme();
   const token = useSelector((state) => state.token);
-  const friends = useSelector((state) => state.user.friends);
-
-  const getFriends = async () => {
-    const response = await fetch(
-      `http://localhost:3001/users/${userId}/friends`,
-      {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-    const data = await response.json();
-    dispatch(setFriends({ friends: data }));
-  };
-
-  useEffect(() => {
-    getFriends();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const currentFriends = useSelector((state) => state.user.friends);
+  const { data: friends, error, loading } = useResource(
+    `/users/${userId}/friends`, token, currentFriends
+  );
 
   return (
     <WidgetWrapper>
-      <Typography
-        color={palette.neutral.dark}
-        variant="h5"
-        fontWeight="500"
-        sx={{ mb: "1.5rem" }}
-      >
-        Friend List
+      <Typography component="h2" variant="h5" color={palette.neutral.dark} fontWeight={650} mb={2}>
+        Friends
       </Typography>
-      <Box display="flex" flexDirection="column" gap="1.5rem">
-        {friends.map((friend) => (
+      {loading && <Typography role="status">Loading friends…</Typography>}
+      {error && <Alert severity="error">{error}</Alert>}
+      {friends?.length === 0 && <Typography color={palette.neutral.main}>No friends yet.</Typography>}
+      <Box display="flex" flexDirection="column" gap={2}>
+        {friends?.map((friend) => (
           <Friend
             key={friend._id}
             friendId={friend._id}
@@ -50,6 +33,4 @@ const FriendListWidget = ({ userId }) => {
       </Box>
     </WidgetWrapper>
   );
-};
-
-export default FriendListWidget;
+}

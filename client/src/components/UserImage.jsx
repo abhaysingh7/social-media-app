@@ -1,17 +1,10 @@
-import { Box } from "@mui/material";
+import { Avatar } from "@mui/material";
+import { assetUrl } from "api";
 
-const UserImage = ({ image, size = "60px" }) => {
+export default function UserImage({ image, name = "", size = "60px" }) {
   return (
-    <Box width={size} height={size}>
-      <img
-        style={{ objectFit: "cover", borderRadius: "50%" }}
-        width={size}
-        height={size}
-        alt="user"
-        src={`http://localhost:3001/assets/${image}`}
-      />
-    </Box>
+    <Avatar alt={name} src={assetUrl(image)} sx={{ width: size, height: size, flexShrink: 0 }}>
+      {name ? name[0].toUpperCase() : undefined}
+    </Avatar>
   );
-};
-
-export default UserImage;
+}
